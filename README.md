@@ -26,3 +26,6 @@ notices are kept. This repository is the complete corresponding source of what w
 
 Build-time settings (no secrets): `AVERO_SERVER`, `AVERO_SERVER_KEY` (the server's *public* key),
 `AVERO_STUN`, `AVERO_DART_DEFINES` (chat address).
+- `flutter/lib/avero/painel.dart`: a one-time invite in the downloaded file name
+  (`AveroAjuda_<invite>.exe`, `Avero Ajuda-<invite>.app`) fills the name and church and calls by itself.
+  The screen is still only shown after the person clicks Accept.

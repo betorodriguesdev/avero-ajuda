@@ -203,6 +203,19 @@ class _AveroPainelState extends State<AveroPainel> with WindowListener {
 
   String s(String k) => averoText(k, _lang);
 
+  /// The download link puts a one-time invite in the file name (AveroAjuda_<invite>.exe or
+  /// "Avero Ajuda-<invite>.app"). With it the program calls by itself: nothing to type.
+  /// It opens nothing by itself: the screen is only seen after the person clicks Accept.
+  static String _findInvite() {
+    final names = [Platform.environment['RUSTDESK_APPNAME'] ?? '', Platform.resolvedExecutable];
+    for (final n in names) {
+      final m = RegExp(r'Ajuda[_-]([a-km-np-z2-9]{12})(?![a-z0-9])').firstMatch(n);
+      if (m != null) return m.group(1)!;
+    }
+    return '';
+  }
+  var _invite = _findInvite();
+
   @override
   void initState() {
     super.initState();
@@ -210,6 +223,7 @@ class _AveroPainelState extends State<AveroPainel> with WindowListener {
     _tick = Timer.periodic(const Duration(seconds: 1), (_) async {
       final id = (await bind.mainGetMyId()).replaceAll(' ', '');
       if (mounted && (id != _desk || isMacOS)) setState(() => _desk = id);
+      if (mounted && _invite.isNotEmpty && !_called && !_busy && _desk.isNotEmpty && _error.isEmpty) _connect();
     });
     // This window is also the one that answers "may I come in?". No second window, no second program.
     bind.startGlobalEventStream(appType: 'cm').listen(_connection);
@@ -294,7 +308,9 @@ class _AveroPainelState extends State<AveroPainel> with WindowListener {
       ws.pingInterval = const Duration(seconds: 20);
       _ws = ws;
       ws.listen(_receive, onDone: () => _lost(ws), onError: (_) => _lost(ws), cancelOnError: true);
-      _send(_key.isEmpty
+      _send(_key.isEmpty && _invite.isNotEmpty
+          ? {'t': 'call', 'invite': _invite, 'lang': _lang, 'desk': _desk, 'platform': Platform.operatingSystem}
+          : _key.isEmpty
           ? {'t': 'call', 'name': _name.text, 'church': _church.text, 'lang': _lang, 'desk': _desk, 'platform': Platform.operatingSystem}
           : {'t': 'resume', 'key': _key});
     } catch (_) {
@@ -323,6 +339,8 @@ class _AveroPainelState extends State<AveroPainel> with WindowListener {
         final notes = _msgs.where((x) => x['who'] == 'aviso').toList();
         setState(() {
           _key = m['key'];
+          if (m['name'] is String) _name.text = m['name'];
+          if (m['church'] is String) _church.text = m['church'];
           _called = _online = true;
           _busy = false;
           _msgs..clear()..addAll((m['msgs'] as List).cast<Map<String, dynamic>>())..addAll(notes)..sort((a, b) => (a['at'] as int).compareTo(b['at'] as int));
@@ -347,7 +365,8 @@ class _AveroPainelState extends State<AveroPainel> with WindowListener {
         _send({'t': 'code', 'code': (await bind.mainGetTemporaryPassword()).trim()});
         return;
       case 'error':
-        if (m['error'] == 'ended') { setState(() => _over = true); } else { _fail(m['error'] == 'many' ? 'many' : 'fields'); }
+        if (m['error'] == 'invite') { _invite = ''; _ws?.close(); setState(() { _busy = false; }); }
+        else if (m['error'] == 'ended') { setState(() => _over = true); } else { _fail(m['error'] == 'many' ? 'many' : 'fields'); }
         break;
       case 'end':
         if (_live != null) bind.cmCloseConnection(connId: _live!);
