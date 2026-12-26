@@ -3,6 +3,10 @@
 name: Avero Ajuda build
 on:
   workflow_dispatch:
+    inputs:
+      targets:
+        description: "windows, mac or both"
+        default: "windows mac"
   push:
     tags: ["v*"]
 permissions:
@@ -27,6 +31,7 @@ jobs:
 
   windows:
     needs: [generate-bridge]
+    if: ${{ !inputs.targets || contains(inputs.targets, 'windows') }}
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -39,6 +44,8 @@ jobs:
       - uses: KyleMayes/install-llvm-action@ebc0426251bc40c7cd31162802432c68818ab8f0 # v2.0.9
         with:
           version: ${{ env.LLVM_VERSION }}
+      - name: unzip for flutter-action
+        run: choco install unzip --no-progress -y
       - uses: subosito/flutter-action@2783a3f08e1baf891508463f8c6653c258246225
         with:
           channel: "stable"
@@ -105,6 +112,7 @@ jobs:
 
   macos:
     needs: [generate-bridge]
+    if: ${{ !inputs.targets || contains(inputs.targets, 'mac') }}
     runs-on: ${{ matrix.job.os }}
     strategy:
       fail-fast: false
