@@ -188,7 +188,9 @@ jobs:
           mkdir -p out
           A=./flutter/build/macos/Build/Products/Release/RustDesk.app
           mv "$A" "./flutter/build/macos/Build/Products/Release/Avero Ajuda-000000000000.app"
-          codesign -dv "./flutter/build/macos/Build/Products/Release/Avero Ajuda-000000000000.app" 2>&1 | head -5 || true
+          N="./flutter/build/macos/Build/Products/Release/Avero Ajuda-000000000000.app"
+          /usr/libexec/PlistBuddy -c "Set CFBundleName Avero Ajuda" -c "Add CFBundleDisplayName string Avero Ajuda" -c "Set CFBundleIdentifier com.averoaudio.ajuda" "$N/Contents/Info.plist"
+          codesign --force --deep -s - "$N" && codesign --verify --deep --strict "$N"
           ditto -c -k --keepParent "./flutter/build/macos/Build/Products/Release/Avero Ajuda-000000000000.app" "out/AveroAjuda-mac-${{ matrix.job.arch }}.zip"
           shasum -a 256 out/*.zip
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
