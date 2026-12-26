@@ -43,17 +43,17 @@ jobs:
             foreach ($fx in 0.62, 0.72, 0.82) { $x = [int]($b.Width * $fx); $run = 0
               for ($y = 40; $y -lt $b.Height - 40; $y += 2) { $c = $bmp.GetPixel($x, $y)
                 if ([Math]::Abs($c.R - 0x15) -lt 10 -and [Math]::Abs($c.G - 0x80) -lt 10 -and [Math]::Abs($c.B - 0xb0) -lt 10) { $run += 2 } else { if ($run -ge 14 -and $run -le 120) { $r += ,@($x, ($y - [int]($run / 2))) }; $run = 0 } } }
-            return ,$r }
+            return $r }
           function Shot { $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height; $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen(0, 0, 0, 0, $bmp.Size); $g.Dispose(); return $bmp }
           New-Item -ItemType Directory -Force shots | Out-Null
-          $s0 = Shot; $s0.Save("shots\inicio.png"); $base = Runs $s0; $s0.Dispose(); "base: $($base | ForEach-Object { $_ -join ',' })"
+          $s0 = Shot; $s0.Save("shots\inicio.png"); $base = @(Runs $s0); $s0.Dispose(); "base: $($base | ForEach-Object { $_ -join ',' })"
           $end = (Get-Date).AddMinutes([int]'${{ inputs.minutes }}'); $clicks = 0; $n = 0
           while ((Get-Date) -lt $end) {
-            $bmp = Shot; $new = @(Runs $bmp | Where-Object { $p = $_; -not ($base | Where-Object { [Math]::Abs($_[1] - $p[1]) -lt 30 }) })
+            $bmp = Shot; $new = @(Runs $bmp)  # the only Avero-blue block on screen is the Accept button (the header is dark)
             if ($n % 12 -eq 0) { $bmp.Save("shots\s$n.png") }; $n++
             if ($new.Count -gt 0 -and $clicks -lt 3) { $t = $new[0]; "card at $($t -join ',')"; $bmp.Save("shots\card$clicks.png")
               [M]::SetCursorPos($t[0], $t[1]); Start-Sleep -Milliseconds 200; [M]::mouse_event(2,0,0,0,[UIntPtr]::Zero); [M]::mouse_event(4,0,0,0,[UIntPtr]::Zero)
-              $clicks++; Start-Sleep 6; $s1 = Shot; $base = Runs $s1; $s1.Save("shots\after$clicks.png"); $s1.Dispose() }
+              $clicks++; Start-Sleep 6; $s1 = Shot; $base = @(Runs $s1); $s1.Save("shots\after$clicks.png"); $s1.Dispose() }
             $bmp.Dispose(); Start-Sleep 4
           }
           "clicks $clicks"
