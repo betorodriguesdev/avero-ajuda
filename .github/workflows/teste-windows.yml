@@ -1,0 +1,64 @@
+# Test machine: a Windows computer outside our network plays the church.
+# It downloads the program by a one-time invite link, opens it, and clicks Accept when asked.
+name: Avero Ajuda test church (Windows)
+on:
+  workflow_dispatch:
+    inputs:
+      invite:
+        description: "one-time invite code (12 letters)"
+        required: true
+      minutes:
+        default: "20"
+permissions:
+  contents: read
+jobs:
+  church:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - name: Download by invite and open
+        shell: pwsh
+        run: |
+          if ('${{ inputs.invite }}' -notmatch '^[a-km-np-z2-9]{12}$') { throw 'bad invite' }
+          $d = "$env:USERPROFILE\Downloads"; New-Item -ItemType Directory -Force $d | Out-Null
+          $f = "$d\AveroAjuda_${{ inputs.invite }}.exe"
+          Invoke-WebRequest "https://ajuda.averoaudio.com/baixar/t/${{ inputs.invite }}/win" -OutFile $f
+          (Get-Item $f).Length
+          Start-Process notepad.exe
+          Start-Process $f
+          Start-Sleep 20
+          Get-Process | Where-Object { $_.ProcessName -match 'Avero|rustdesk' } | Format-Table ProcessName, Id
+      - name: Click Accept when the card shows up, then wait
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+          Add-Type @'
+          using System; using System.Runtime.InteropServices;
+          public class M { [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+            [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e); }
+          '@
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; "screen $($b.Width)x$($b.Height)"
+          function Runs($bmp) {
+            $r = @()
+            foreach ($fx in 0.62, 0.72, 0.82) { $x = [int]($b.Width * $fx); $run = 0
+              for ($y = 40; $y -lt $b.Height - 40; $y += 2) { $c = $bmp.GetPixel($x, $y)
+                if ([Math]::Abs($c.R - 0x15) -lt 10 -and [Math]::Abs($c.G - 0x80) -lt 10 -and [Math]::Abs($c.B - 0xb0) -lt 10) { $run += 2 } else { if ($run -ge 14 -and $run -le 120) { $r += ,@($x, ($y - [int]($run / 2))) }; $run = 0 } } }
+            return ,$r }
+          function Shot { $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height; $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen(0, 0, 0, 0, $bmp.Size); $g.Dispose(); return $bmp }
+          New-Item -ItemType Directory -Force shots | Out-Null
+          $s0 = Shot; $s0.Save("shots\inicio.png"); $base = Runs $s0; $s0.Dispose(); "base: $($base | ForEach-Object { $_ -join ',' })"
+          $end = (Get-Date).AddMinutes([int]'${{ inputs.minutes }}'); $clicks = 0; $n = 0
+          while ((Get-Date) -lt $end) {
+            $bmp = Shot; $new = @(Runs $bmp | Where-Object { $p = $_; -not ($base | Where-Object { [Math]::Abs($_[1] - $p[1]) -lt 30 }) })
+            if ($n % 12 -eq 0) { $bmp.Save("shots\s$n.png") }; $n++
+            if ($new.Count -gt 0 -and $clicks -lt 3) { $t = $new[0]; "card at $($t -join ',')"; $bmp.Save("shots\card$clicks.png")
+              [M]::SetCursorPos($t[0], $t[1]); Start-Sleep -Milliseconds 200; [M]::mouse_event(2,0,0,0,[UIntPtr]::Zero); [M]::mouse_event(4,0,0,0,[UIntPtr]::Zero)
+              $clicks++; Start-Sleep 6; $s1 = Shot; $base = Runs $s1; $s1.Save("shots\after$clicks.png"); $s1.Dispose() }
+            $bmp.Dispose(); Start-Sleep 4
+          }
+          "clicks $clicks"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: church-screens
+          path: shots
